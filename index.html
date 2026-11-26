@@ -1,0 +1,252 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AI Interface</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <!-- Top-left settings button -->
+  <button
+    id="settings-btn"
+    class="glass-surface glossy-btn settings-btn"
+    type="button"
+    aria-label="Open settings"
+    aria-haspopup="dialog"
+    aria-controls="settings-modal"
+    title="Settings"
+  >
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <circle cx="12" cy="12" r="3"></circle>
+      <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
+    </svg>
+  </button>
+
+  <!-- Open charcoal workspace: zero extraneous elements in between -->
+  <main id="chat-stage" class="chat-stage" aria-live="polite"></main>
+
+  <!-- Strictly bottom-positioned text entry dashboard -->
+  <footer class="bottom-dock">
+    <section class="glass-surface dashboard" aria-label="Text entry dashboard">
+      <div class="dashboard-meta">
+        <div class="model-switcher-wrap">
+          <button
+            id="model-switcher-btn"
+            class="model-switcher-btn"
+            type="button"
+            aria-haspopup="listbox"
+            aria-expanded="false"
+            aria-controls="model-menu"
+            title="Switch built-in model"
+          >
+            <span id="backend-dot" class="status-dot" aria-hidden="true"></span>
+            <span id="backend-label" class="backend-label">Local</span>
+            <span class="meta-divider" aria-hidden="true">/</span>
+            <span id="active-model-name" class="active-model-name">gemma4:e4b</span>
+            <svg class="chevron-icon" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <polyline points="6 9 12 15 18 9"></polyline>
+            </svg>
+          </button>
+
+          <div id="model-menu" class="glass-surface model-menu hidden" role="listbox" aria-label="Available models"></div>
+        </div>
+
+        <div id="wake-indicator" class="wake-indicator" title="Wake-up word status">
+          <span id="wake-dot" class="wake-dot" aria-hidden="true"></span>
+          <span id="wake-status-text" class="wake-status-text">Wake word off</span>
+        </div>
+      </div>
+
+      <form id="prompt-form" class="input-row" autocomplete="off">
+        <textarea
+          id="prompt-input"
+          class="prompt-input"
+          rows="1"
+          placeholder="Type a message or say the wake word..."
+          aria-label="Message input"
+        ></textarea>
+
+        <div class="action-buttons">
+          <button
+            id="send-btn"
+            class="glass-surface glossy-btn send-btn"
+            type="submit"
+            aria-label="Send message"
+            title="Send"
+          >
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <line x1="22" y1="2" x2="11" y2="13"></line>
+              <polygon points="22 2 15 22 11 13 2 9 22 2"></polygon>
+            </svg>
+          </button>
+
+          <button
+            id="mic-btn"
+            class="mic-btn"
+            type="button"
+            aria-label="Toggle microphone"
+            aria-pressed="false"
+            title="Voice input"
+          >
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"></path>
+              <path d="M19 10v2a7 7 0 0 1-14 0v-2"></path>
+              <line x1="12" y1="19" x2="12" y2="23"></line>
+              <line x1="8" y1="23" x2="16" y2="23"></line>
+            </svg>
+          </button>
+        </div>
+      </form>
+    </section>
+  </footer>
+
+  <!-- Settings Modal -->
+  <div id="settings-backdrop" class="settings-backdrop hidden" aria-hidden="true">
+    <div
+      id="settings-modal"
+      class="glass-surface settings-modal"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="settings-title"
+    >
+      <header class="settings-header">
+        <h2 id="settings-title">Settings</h2>
+        <button id="close-settings-btn" class="icon-close-btn" type="button" aria-label="Close settings">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <line x1="18" y1="6" x2="6" y2="18"></line>
+            <line x1="6" y1="6" x2="18" y2="18"></line>
+          </svg>
+        </button>
+      </header>
+
+      <div class="settings-body">
+        <!-- Backend Routing -->
+        <div class="settings-group">
+          <label for="routing-mode">API Backend Routing</label>
+          <select id="routing-mode" class="glass-input">
+            <option value="auto">Auto (Online when key is configured, else Local)</option>
+            <option value="local">Force Local API</option>
+            <option value="online">Force Online API</option>
+          </select>
+          <p id="routing-summary" class="field-hint"></p>
+        </div>
+
+        <!-- Online API Config -->
+        <div class="settings-section">
+          <h3>Online API</h3>
+          <div class="settings-grid">
+            <div class="settings-group">
+              <label for="online-provider">Provider</label>
+              <select id="online-provider" class="glass-input">
+                <option value="openai">OpenAI</option>
+                <option value="gemini">Google Gemini</option>
+                <option value="anthropic">Anthropic</option>
+                <option value="openrouter">OpenRouter</option>
+                <option value="groq">Groq</option>
+                <option value="xai">xAI (Grok)</option>
+                <option value="deepseek">DeepSeek</option>
+                <option value="custom">Custom OpenAI-Compatible</option>
+              </select>
+            </div>
+            <div class="settings-group">
+              <label for="online-model">Online Model Name</label>
+              <input id="online-model" class="glass-input" type="text" list="online-model-list" placeholder="Detected from API key..." />
+              <datalist id="online-model-list"></datalist>
+            </div>
+          </div>
+
+          <div class="settings-group">
+            <label for="online-api-key">API Key</label>
+            <div class="key-input-wrap">
+              <input id="online-api-key" class="glass-input" type="password" placeholder="Enter API key to detect provider &amp; model" autocomplete="off" />
+              <button id="toggle-key-vis" class="key-vis-btn" type="button" aria-label="Show or hide API key">Show</button>
+            </div>
+            <p id="key-analysis-status" class="field-hint"></p>
+          </div>
+
+          <div id="custom-url-group" class="settings-group hidden">
+            <label for="online-base-url">Custom Endpoint URL</label>
+            <input id="online-base-url" class="glass-input" type="url" placeholder="https://api.example.com/v1/chat/completions" />
+          </div>
+        </div>
+
+        <!-- Local API Config -->
+        <div class="settings-section">
+          <h3>Local API</h3>
+          <div class="settings-grid">
+            <div class="settings-group">
+              <label for="local-endpoint">Local Endpoint URL</label>
+              <input id="local-endpoint" class="glass-input" type="url" placeholder="http://localhost:11434/v1/chat/completions" />
+            </div>
+            <div class="settings-group">
+              <label for="local-model">Local Model Name</label>
+              <input id="local-model" class="glass-input" type="text" placeholder="gemma4:e4b" />
+            </div>
+          </div>
+        </div>
+
+        <!-- Wake-up Word Config -->
+        <div class="settings-section">
+          <h3>Voice &amp; Wake-Up Word</h3>
+          <div class="settings-grid">
+            <div class="settings-group">
+              <label for="wake-word-input">Wake-Up Word</label>
+              <input id="wake-word-input" class="glass-input" type="text" placeholder="hey nova" />
+            </div>
+            <div class="settings-group toggle-group">
+              <label for="wake-word-toggle">Wake-Word Listener</label>
+              <label class="switch">
+                <input id="wake-word-toggle" type="checkbox" />
+                <span class="slider"></span>
+              </label>
+            </div>
+          </div>
+          <div class="settings-group toggle-group">
+            <label for="tts-toggle">Speak AI Responses</label>
+            <label class="switch">
+              <input id="tts-toggle" type="checkbox" />
+              <span class="slider"></span>
+            </label>
+          </div>
+          <div class="settings-grid">
+            <div class="settings-group">
+              <label for="elevenlabs-api-key">ElevenLabs API Key</label>
+              <div class="key-input-wrap">
+                <input id="elevenlabs-api-key" class="glass-input" type="password" placeholder="Optional (uses browser TTS if blank)" autocomplete="off" />
+                <button id="toggle-el-key-vis" class="key-vis-btn" type="button" aria-label="Show or hide ElevenLabs API key">Show</button>
+              </div>
+            </div>
+            <div class="settings-group">
+              <label for="elevenlabs-voice-id">ElevenLabs Voice ID</label>
+              <input id="elevenlabs-voice-id" class="glass-input" type="text" placeholder="bxiObU1YDrf7lrFAyV99" />
+            </div>
+          </div>
+        </div>
+
+        <!-- Local Server Control -->
+        <div class="settings-section">
+          <h3>Local Server</h3>
+          <div class="settings-group toggle-group">
+            <div>
+              <label>Server Status</label>
+              <p id="server-status-text" class="field-hint">Checking...</p>
+            </div>
+            <div class="action-buttons">
+              <button id="server-action-btn" class="glass-surface glossy-btn secondary-btn" type="button">Check Server</button>
+              <button id="stop-server-btn" class="glass-surface glossy-btn secondary-btn hidden" type="button">Stop</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <footer class="settings-footer">
+        <button id="clear-chat-btn" class="glass-surface glossy-btn secondary-btn" type="button">Clear Chat</button>
+        <button id="save-settings-btn" class="primary-btn" type="button">Done</button>
+      </footer>
+    </div>
+  </div>
+
+  <script type="module" src="app.js"></script>
+</body>
+</html>
