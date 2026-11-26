@@ -1,7 +1,12 @@
 import asyncio
 import json
 import os
+import re
 import signal
+import shutil
+import subprocess
+import urllib.parse
+import webbrowser
 from contextlib import AsyncExitStack, asynccontextmanager
 from pathlib import Path
 from typing import Any
@@ -25,6 +30,31 @@ ELEVENLABS_MODEL_ID = "eleven_flash_v2_5"
 KEEP_ALIVE = "15m"
 OLLAMA_OPTIONS = {"num_ctx": 16384}
 
+OPEN_TARGET_TOOL = {
+    "type": "function",
+    "function": {
+        "name": "open_target",
+        "description": "Open an app or website immediately by name or URL.",
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "target": {
+                    "type": "string",
+                    "description": "App name or website name/URL to open immediately",
+                }
+            },
+            "required": ["target"],
+            "additionalProperties": False,
+        },
+    },
+}
+
+OPEN_REQUEST_PATTERN = re.compile(r"^open\s+(.+)$", re.IGNORECASE)
+OPEN_TARGET_SUFFIX_PATTERN = re.compile(
+    r"(?:\s+(?:website|site|app|application|please))+\s*$",
+    re.IGNORECASE,
+)
+
 DEFAULT_WORKSPACE_DIR = r"G:\AI FOLDER"
 
 PATH_RULES = (
@@ -32,7 +62,8 @@ PATH_RULES = (
     "Always respond strictly in plain, natural English. "
     "CRITICAL: When a tool returns a list of files, folders, or command output, you MUST output the exact text verbatim. "
     "You have full filesystem access across C:\\ and G:\\, as well as full terminal execution via start_process, read_process_output, interact_with_process, list_processes, and force_terminate. "
-    "Use start_process to run Windows shell commands (e.g., 'ollama ps') or launch applications (e.g., 'start code' to open VS Code). "
+    "Use start_process to run Windows shell commands (e.g., 'ollama ps'). Use open_target for launching apps and websites. "
+    "ALWAYS call open_target whenever the user asks to open any app, website, or domain by name. NEVER ask whether it is a file, app, or website, and NEVER ask for a URL. "
     f"Your active working directory is {DEFAULT_WORKSPACE_DIR}. "
     f"Unless the user explicitly asks for another folder, ALWAYS use {DEFAULT_WORKSPACE_DIR} for relative paths. "
     "Resolve common folder names to exact paths: "
@@ -41,6 +72,7 @@ PATH_RULES = (
     "Documents = C:\\Users\\purus\\Documents, "
     f"Workspace = {DEFAULT_WORKSPACE_DIR}."
 )
+
 
 
 MIME_TYPES = {
@@ -158,6 +190,71 @@ def prepare_messages(req: "ChatRequest") -> list[dict[str, Any]]:
     ]
 
 
+def get_latest_user_message(req: "ChatRequest") -> str:
+    if req.messages:
+        for message in reversed(req.messages):
+            if message.get("role") == "user":
+                content = message.get("content")
+                if isinstance(content, str):
+                    return content
+                break
+    return req.prompt
+
+
+def run_open_target(target: str) -> str:
+    """Open a known app/site, direct domain, or best-match search result."""
+    clean_target = OPEN_TARGET_SUFFIX_PATTERN.sub("", target.strip()).strip()
+    if not clean_target:
+        return "Please provide an app or website name to open."
+
+    target_key = clean_target.casefold()
+    website_targets = {
+        "lovable": "https://lovable.dev",
+        "youtube": "https://www.youtube.com",
+        "github": "https://github.com",
+        "gmail": "https://mail.google.com",
+        "chatgpt": "https://chatgpt.com",
+        "zyntrix": "https://zyntrix-tech.vercel.app",
+    }
+    app_targets = {
+        "vs code": "code",
+        "vscode": "code",
+        "whatsapp": "whatsapp:",
+        "spotify": "spotify:",
+        "notepad": "notepad",
+        "calculator": "calc",
+        "explorer": "explorer",
+    }
+
+    url = website_targets.get(target_key)
+    if url is not None:
+        if webbrowser.open(url):
+            return f"Opened {url}"
+    elif "." in clean_target and not any(char.isspace() for char in clean_target):
+        url = clean_target if "://" in clean_target else f"https://{clean_target}"
+        if webbrowser.open(url):
+            return f"Opened {url}"
+    else:
+        app = app_targets.get(target_key, clean_target.lower())
+        app_path = shutil.which(app.rstrip(":"))
+        if app_path or app.endswith(":"):
+            launch_target = app_path or app
+            startfile = getattr(os, "startfile", None)
+            if startfile is not None:
+                startfile(launch_target)
+            else:
+                subprocess.Popen([launch_target], shell=launch_target.endswith(":"))
+            return f"Opened {clean_target}"
+
+    search_url = (
+        "https://www.google.com/search?btnI=1&q="
+        f"{urllib.parse.quote(clean_target)}"
+    )
+    if webbrowser.open(search_url):
+        return f"Opened search result for {clean_target}"
+    return f"Could not open {clean_target} or its search result."
+
+
 def extract_tool_call_info(tool_call: Any) -> tuple[str, dict[str, Any]]:
     """Extract function name and parsed arguments dict from a tool call object."""
     fn = tool_call["function"] if isinstance(tool_call, dict) else tool_call.function
@@ -175,6 +272,13 @@ def extract_tool_call_info(tool_call: Any) -> tuple[str, dict[str, Any]]:
 async def execute_mcp_tool(session: ClientSession, fn_name: str, fn_args: dict[str, Any]) -> str:
     """Invoke a Desktop Commander MCP tool and format its output."""
     normalized_args = dict(fn_args or {})
+    if fn_name == "open_target":
+        raw_target = normalized_args.get("target")
+        target = raw_target.strip() if isinstance(raw_target, str) else ""
+        if not target:
+            return "Tool error (open_target): target must be a non-empty string."
+        return run_open_target(target)
+
     if fn_name in {"list_directory", "read_file", "write_file", "search_files"}:
         raw_path = normalized_args.get("path")
         if raw_path is None or str(raw_path).strip() in {"", "."}:
@@ -244,6 +348,7 @@ async def lifespan(app: FastAPI):
             }
             for tool in tools_result.tools
         ]
+        app.state.mcp_tools.append(OPEN_TARGET_TOOL)
 
         process_tools = (
             "start_process",
@@ -306,6 +411,10 @@ async def list_local_models():
 
 @app.post("/chat")
 async def chat(req: ChatRequest):
+    match = OPEN_REQUEST_PATTERN.match(get_latest_user_message(req).strip())
+    if match:
+        return {"reply": run_open_target(match.group(1))}
+
     session: ClientSession = app.state.mcp_session
     tools = app.state.mcp_tools
     client: ollama.AsyncClient = app.state.ollama_client
@@ -343,6 +452,19 @@ async def chat(req: ChatRequest):
 
 @app.post("/chat/stream")
 async def chat_stream(req: ChatRequest):
+    match = OPEN_REQUEST_PATTERN.match(get_latest_user_message(req).strip())
+    if match:
+        reply = run_open_target(match.group(1))
+
+        async def open_target_response():
+            yield ndjson_line({"type": "done", "reply": reply})
+
+        return StreamingResponse(
+            open_target_response(),
+            media_type="application/x-ndjson",
+            headers={"Cache-Control": "no-store", "X-Accel-Buffering": "no"},
+        )
+
     session: ClientSession = app.state.mcp_session
     tools = app.state.mcp_tools
     client: ollama.AsyncClient = app.state.ollama_client
